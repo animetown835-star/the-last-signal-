@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">The Last Signal</string>
+    <string name="game_subtitle">FREQUENCY 144.8 MHz // SECTOR 7 FOREST</string>
+    <string name="action_continue_checkpoint">CONTINUE CHECKPOINT</string>
+    <string name="action_new_expedition">NEW EXPEDITION</string>
+    <string name="action_settings">SETTINGS</string>
+    <string name="action_controls_guide">CONTROLS &amp; SURVIVAL GUIDE</string>
+    <string name="action_resume">RESUME</string>
+    <string name="action_save_checkpoint">SAVE CHECKPOINT</string>
+    <string name="action_load_checkpoint">LOAD CHECKPOINT</string>
+    <string name="action_main_menu">RETURN TO MENU</string>
+    <string name="hud_battery_label">BATT</string>
+    <string name="hud_crouch_label">STEALTH</string>
+    <string name="hud_sprint_label">SPRINT</string>
+    <string name="hud_flashlight_label">LIGHT</string>
+    <string name="hud_jump_label">JUMP</string>
+    <string name="hud_interact_label">INTERACT</string>
+    <string name="hud_inventory_label">PACK</string>
+    <string name="hud_pause_label">PAUSE</string>
+</resources>

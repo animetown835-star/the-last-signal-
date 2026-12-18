@@ -1,0 +1,6 @@
+{
+  "name": "The Last Signal",
+  "description": "Atmospheric 3D first-person survival horror game set in an abandoned forest research facility.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
