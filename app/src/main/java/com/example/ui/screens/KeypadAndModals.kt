@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,13 +22,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ai.SignalAiUiState
 import com.example.model.ClueDocument
 import com.example.model.EndingType
 import com.example.ui.theme.AbyssalBlack
@@ -305,3 +314,170 @@ fun ControlsGuideModal(onClose: () -> Unit) {
     }
   }
 }
+
+@Composable
+fun RadioDecoderModal(
+  aiState: SignalAiUiState,
+  zoneName: String,
+  onAskDecoder: (String) -> Unit,
+  onClose: () -> Unit
+) {
+  BackHandler(onBack = onClose)
+  var query by remember { mutableStateOf("") }
+
+  val quickPrompts = listOf(
+    "Analyze my current threat & next objective",
+    "Decode the 144.8 MHz signal anomaly",
+    "How do I get past locked doors safely?"
+  )
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(AbyssalBlack.copy(alpha = 0.88f))
+      .windowInsetsPadding(WindowInsets.safeDrawing)
+      .padding(20.dp),
+    contentAlignment = Alignment.Center
+  ) {
+    Surface(
+      color = BunkerSlate,
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, SignalCyan.copy(alpha = 0.7f)),
+      modifier = Modifier.widthIn(max = 640.dp)
+    ) {
+      Column(
+        modifier = Modifier
+          .padding(18.dp)
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(Icons.Filled.Radio, contentDescription = null, tint = SignalCyan, modifier = Modifier.size(22.dp))
+            Column {
+              Text("144.8 MHz TACTICAL DECODER", style = MaterialTheme.typography.titleMedium, color = SignalCyan)
+              Text("SECTOR TELEMETRY // $zoneName", style = MaterialTheme.typography.labelSmall, color = MutedSteel)
+            }
+          }
+          IconButton(onClick = onClose, modifier = Modifier.testTag("radio_decoder_close_button")) {
+            Icon(Icons.Filled.Close, contentDescription = "Close Radio Decoder", tint = MistText)
+          }
+        }
+
+        // Quick tactical prompt chips
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          quickPrompts.forEachIndexed { idx, prompt ->
+            AssistChip(
+              onClick = { onAskDecoder(prompt) },
+              label = {
+                Text(
+                  text = when (idx) {
+                    0 -> "NEXT STEP"
+                    1 -> "DECODE SIGNAL"
+                    else -> "STEALTH & DOORS"
+                  },
+                  style = MaterialTheme.typography.labelSmall
+                )
+              },
+              colors = AssistChipDefaults.assistChipColors(
+                containerColor = BunkerSurfaceHigh,
+                labelColor = SignalCyan
+              ),
+              border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = BorderSteel),
+              modifier = Modifier.height(48.dp).testTag("radio_quick_prompt_$idx")
+            )
+          }
+        }
+
+        // Output console
+        Surface(
+          color = AbyssalBlack.copy(alpha = 0.85f),
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(
+            1.dp,
+            if (aiState is SignalAiUiState.Error) EmergencyCrimson else BorderSteel
+          ),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Box(modifier = Modifier.padding(14.dp)) {
+            when (aiState) {
+              SignalAiUiState.Idle -> Text(
+                "Radio carrier locked on 144.8 MHz. Select a tactical scan or transmit a question below.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedSteel
+              )
+              SignalAiUiState.Loading -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                CircularProgressIndicator(color = SignalCyan, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Decoding 144.8 MHz carrier...", style = MaterialTheme.typography.bodyMedium, color = SignalCyan)
+              }
+              is SignalAiUiState.Streaming -> Text(
+                aiState.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MistText
+              )
+              is SignalAiUiState.Success -> Text(
+                aiState.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MistText
+              )
+              is SignalAiUiState.Error -> Text(
+                "SIGNAL ERROR: ${aiState.message}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = EmergencyCrimson
+              )
+            }
+          }
+        }
+
+        // Custom question input row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Ask tactical radio...", color = MutedSteel) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = SignalCyan,
+              unfocusedBorderColor = BorderSteel,
+              focusedTextColor = MistText,
+              unfocusedTextColor = MistText
+            ),
+            modifier = Modifier.weight(1f).testTag("radio_query_input")
+          )
+          Button(
+            onClick = {
+              if (query.isNotBlank()) {
+                onAskDecoder(query)
+                query = ""
+              }
+            },
+            enabled = aiState !is SignalAiUiState.Loading && query.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = SignalCyan, contentColor = AbyssalBlack),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.height(54.dp).testTag("radio_send_button")
+          ) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Transmit Query", modifier = Modifier.size(18.dp))
+          }
+        }
+      }
+    }
+  }
+}
+

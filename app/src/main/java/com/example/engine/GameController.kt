@@ -485,7 +485,8 @@ class GameController(
       it.copy(
         isPaused = paused,
         showInventory = if (!paused) false else it.showInventory,
-        showSettings = if (!paused) false else it.showSettings
+        showSettings = if (!paused) false else it.showSettings,
+        showRadioDecoder = if (!paused) false else it.showRadioDecoder
       )
     }
     audioEngine.isPlayingMode = !paused && _hudState.value.screen == GameScreen.PLAYING
@@ -493,6 +494,11 @@ class GameController(
 
   fun setShowInventory(show: Boolean) {
     _hudState.update { it.copy(showInventory = show, isPaused = show || it.showSettings) }
+  }
+
+  fun setShowRadioDecoder(show: Boolean) {
+    _hudState.update { it.copy(showRadioDecoder = show, isPaused = show || it.showSettings) }
+    audioEngine.isPlayingMode = !show && _hudState.value.screen == GameScreen.PLAYING
   }
 
   fun setShowSettings(show: Boolean) {
@@ -511,6 +517,7 @@ class GameController(
         isPaused = false,
         showInventory = false,
         showSettings = false,
+        showRadioDecoder = false,
         showSignalChoiceModal = false,
         showKeypadForDoorId = null,
         activeDocumentModal = null

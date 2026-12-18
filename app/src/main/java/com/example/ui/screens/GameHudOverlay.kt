@@ -88,6 +88,7 @@ fun GameHudOverlay(
   onToggleSprint: () -> Unit,
   onJump: () -> Unit,
   onInteract: () -> Unit,
+  onOpenRadioDecoder: () -> Unit,
   onOpenInventory: () -> Unit,
   onPause: () -> Unit
 ) {
@@ -305,6 +306,19 @@ fun GameHudOverlay(
                   .height(5.dp)
               )
             }
+          }
+        }
+
+        Surface(
+          color = BunkerSlate.copy(alpha = 0.85f),
+          shape = CircleShape,
+          border = BorderStroke(1.dp, SignalCyan.copy(alpha = 0.7f))
+        ) {
+          IconButton(
+            onClick = onOpenRadioDecoder,
+            modifier = Modifier.testTag("hud_radio_decoder_button")
+          ) {
+            Icon(Icons.Filled.Radio, contentDescription = "Open AI Radio Decoder", tint = SignalCyan)
           }
         }
 

@@ -187,6 +187,7 @@ data class HudState(
   val showInventory: Boolean = false,
   val showSettings: Boolean = false,
   val showControlsGuide: Boolean = false,
+  val showRadioDecoder: Boolean = false,
   val showKeypadForDoorId: String? = null,
   val showSignalChoiceModal: Boolean = false,
   val activeDocumentModal: ClueDocument? = null,

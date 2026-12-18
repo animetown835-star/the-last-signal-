@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "CloudCheckpoint": {
+      "title": "CloudCheckpoint",
+      "description": "Authenticated player survival checkpoint synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching request.auth.uid."
+        },
+        "zoneName": {
+          "type": "string",
+          "description": "Active sector or facility zone name at checkpoint time."
+        },
+        "playerX": {
+          "type": "number",
+          "description": "Player world X coordinate."
+        },
+        "playerY": {
+          "type": "number",
+          "description": "Player world Y elevation."
+        },
+        "playerZ": {
+          "type": "number",
+          "description": "Player world Z coordinate."
+        },
+        "yaw": {
+          "type": "number",
+          "description": "Player camera yaw angle in radians."
+        },
+        "battery": {
+          "type": "number",
+          "description": "Flashlight battery percentage from 0 to 100."
+        },
+        "flashlightActive": {
+          "type": "boolean",
+          "description": "Whether the flashlight was active at checkpoint save."
+        },
+        "collectedIdsCsv": {
+          "type": "string",
+          "description": "Comma-separated IDs of collected world items and documents."
+        },
+        "unlockedDoorIdsCsv": {
+          "type": "string",
+          "description": "Comma-separated IDs of unlocked facility doors."
+        },
+        "missionIndex": {
+          "type": "integer",
+          "description": "Current story mission progression index."
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "description": "Total elapsed expedition time in seconds."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["STORY", "STANDARD", "NIGHTMARE"],
+          "description": "Difficulty preset active for this checkpoint."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "zoneName",
+        "playerX",
+        "playerY",
+        "playerZ",
+        "yaw",
+        "battery",
+        "flashlightActive",
+        "collectedIdsCsv",
+        "unlockedDoorIdsCsv",
+        "missionIndex",
+        "elapsedSeconds",
+        "difficulty",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpeditionRecord": {
+      "title": "ExpeditionRecord",
+      "description": "Immutable completion log for a finished Sector 7 expedition.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching request.auth.uid."
+        },
+        "endingType": {
+          "type": "string",
+          "enum": ["SILENCE_SIGNAL", "BROADCAST_TRUTH"],
+          "description": "Final story choice unlocked by the player."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["STORY", "STANDARD", "NIGHTMARE"],
+          "description": "Difficulty preset completed."
+        },
+        "cluesFound": {
+          "type": "integer",
+          "description": "Number of classified clue documents recovered (0-4)."
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "description": "Total completion duration in seconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned completion timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "endingType",
+        "difficulty",
+        "cluesFound",
+        "elapsedSeconds",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/checkpoints/{checkpointId}": {
+      "schema": {
+        "$ref": "#/entities/CloudCheckpoint"
+      },
+      "description": "User-scoped cloud checkpoints allowing cross-device survival progress."
+    },
+    "/users/{userId}/expeditions/{expeditionId}": {
+      "schema": {
+        "$ref": "#/entities/ExpeditionRecord"
+      },
+      "description": "User-scoped expedition completion archive recording unlocked endings and times."
+    }
+  }
+}

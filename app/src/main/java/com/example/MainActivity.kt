@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -27,10 +30,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.configureAppCheck
+import com.example.data.CloudProgressRepository
 import com.example.engine.HorrorRenderer
 import com.example.model.EndingType
 import com.example.model.GameScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ControlsGuideModal
 import com.example.ui.screens.DocumentReaderModal
 import com.example.ui.screens.EndingScreen
@@ -40,9 +51,19 @@ import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.KeypadModal
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.PauseMenuModal
+import com.example.ui.screens.RadioDecoderModal
 import com.example.ui.screens.SettingsModal
 import com.example.ui.screens.SignalCoreChoiceModal
+import com.example.ui.screens.signOutGoogleAccount
 import com.example.ui.theme.MyApplicationTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
 class MainActivity : ComponentActivity() {
 
@@ -50,13 +71,14 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    configureAppCheck(this, intent)
     enableEdgeToEdge()
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     hideSystemBars()
 
     setContent {
       MyApplicationTheme {
-        TheLastSignalApp(viewModel = viewModel)
+        AppNavigation(gameViewModel = viewModel)
       }
     }
   }
@@ -82,12 +104,96 @@ class MainActivity : ComponentActivity() {
   }
 }
 
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+  val listener = FirebaseAuth.AuthStateListener { auth ->
+    trySend(auth.currentUser)
+  }
+  addAuthStateListener(listener)
+  awaitClose { removeAuthStateListener(listener) }
+}
+
 @Composable
-fun TheLastSignalApp(viewModel: GameViewModel) {
+fun AppNavigation(
+  gameViewModel: GameViewModel,
+  auth: FirebaseAuth = Firebase.auth
+) {
+  val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+  val user = currentUser
+
+  if (user == null) {
+    AuthScreen(onAuthSuccess = { })
+  } else {
+    val uid = user.uid
+    key(uid) {
+      val cloudViewModel: CloudProgressViewModel = viewModel(
+        key = uid,
+        factory = viewModelFactory {
+          initializer {
+            val app = checkNotNull(this[APPLICATION_KEY]) {
+              "APPLICATION_KEY missing from CreationExtras"
+            }
+            val databaseId = app.getString(R.string.firestore_database_id)
+            val db = FirebaseFirestore.getInstance(databaseId)
+            CloudProgressViewModel(
+              repository = CloudProgressRepository(db),
+              currentUserId = uid
+            )
+          }
+        }
+      )
+
+      TheLastSignalApp(
+        viewModel = gameViewModel,
+        cloudViewModel = cloudViewModel,
+        userDisplayName = user.displayName,
+        userEmail = user.email
+      )
+    }
+  }
+}
+
+@Composable
+fun TheLastSignalApp(
+  viewModel: GameViewModel,
+  cloudViewModel: CloudProgressViewModel,
+  userDisplayName: String?,
+  userEmail: String?
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
   val hud by viewModel.hudState.collectAsStateWithLifecycle()
+  val signalAiState by viewModel.signalAiState.collectAsStateWithLifecycle()
   val settings by viewModel.settingsState.collectAsStateWithLifecycle()
-  val checkpoint by viewModel.checkpointState.collectAsStateWithLifecycle()
+  val localCheckpoint by viewModel.checkpointState.collectAsStateWithLifecycle()
+  val cloudCheckpointState by cloudViewModel.cloudCheckpointState.collectAsStateWithLifecycle()
+  val expeditionsState by cloudViewModel.expeditionsState.collectAsStateWithLifecycle()
   val controller = viewModel.gameController
+
+  val cloudCheckpoint = (cloudCheckpointState as? CloudUiState.Success)?.data?.toCheckpointData()
+  val effectiveCheckpoint = when {
+    cloudCheckpoint != null && cloudCheckpoint.hasSave &&
+      (!localCheckpoint.hasSave || cloudCheckpoint.elapsedSeconds >= localCheckpoint.elapsedSeconds) -> cloudCheckpoint
+    localCheckpoint.hasSave -> localCheckpoint
+    cloudCheckpoint != null && cloudCheckpoint.hasSave -> cloudCheckpoint
+    else -> localCheckpoint
+  }
+
+  DisposableEffect(viewModel, cloudViewModel) {
+    viewModel.onCheckpointSaved = { cp ->
+      cloudViewModel.syncCheckpoint(cp)
+    }
+    onDispose {
+      viewModel.onCheckpointSaved = null
+    }
+  }
+
+  LaunchedEffect(cloudCheckpoint) {
+    if (cloudCheckpoint != null && cloudCheckpoint.hasSave) {
+      viewModel.cacheCloudCheckpoint(cloudCheckpoint)
+    }
+  }
 
   var keyW by remember { mutableStateOf(false) }
   var keyS by remember { mutableStateOf(false) }
@@ -136,9 +242,24 @@ fun TheLastSignalApp(viewModel: GameViewModel) {
       GameScreen.MAIN_MENU -> {
         MainMenuScreen(
           settings = settings,
-          checkpoint = checkpoint,
+          checkpoint = effectiveCheckpoint,
+          userDisplayName = userDisplayName,
+          userEmail = userEmail,
+          cloudCheckpointState = cloudCheckpointState,
+          expeditionsState = expeditionsState,
           onStartNewGame = { diff -> viewModel.startNewGame(diff) },
-          onContinueCheckpoint = { viewModel.continueFromCheckpoint() },
+          onContinueCheckpoint = { viewModel.continueFromCheckpoint(cloudCheckpoint) },
+          onDeleteExpedition = { expId -> cloudViewModel.deleteExpedition(expId) },
+          onSignOut = {
+            signOutGoogleAccount(
+              credentialManager = credentialManager,
+              scope = scope,
+              onBeforeFirebaseSignOut = {
+                viewModel.onCheckpointSaved = null
+                controller.returnToMainMenu()
+              }
+            )
+          },
           onOpenSettings = { controller.setShowSettings(true) },
           onOpenControlsGuide = { controller.setShowControlsGuide(true) }
         )
@@ -164,11 +285,19 @@ fun TheLastSignalApp(viewModel: GameViewModel) {
           onToggleSprint = { controller.toggleSprint() },
           onJump = { controller.requestJump() },
           onInteract = { controller.interact() },
+          onOpenRadioDecoder = { controller.setShowRadioDecoder(true) },
           onOpenInventory = { controller.setShowInventory(true) },
           onPause = { controller.setPaused(true) }
         )
 
-        if (hud.showInventory) {
+        if (hud.showRadioDecoder) {
+          RadioDecoderModal(
+            aiState = signalAiState,
+            zoneName = hud.zoneName,
+            onAskDecoder = { viewModel.askRadioDecoder(it) },
+            onClose = { controller.setShowRadioDecoder(false) }
+          )
+        } else if (hud.showInventory) {
           InventoryScreen(
             batteryPercent = hud.batteryPercent,
             items = hud.inventoryItems,
@@ -188,14 +317,22 @@ fun TheLastSignalApp(viewModel: GameViewModel) {
           )
         } else if (hud.showSignalChoiceModal) {
           SignalCoreChoiceModal(
-            onChooseEnding = { ending -> viewModel.triggerEnding(ending) }
+            onChooseEnding = { ending ->
+              cloudViewModel.recordExpedition(
+                ending = ending,
+                difficulty = settings.difficulty,
+                cluesFound = hud.discoveredClues.size,
+                elapsedSeconds = hud.elapsedSeconds
+              )
+              viewModel.triggerEnding(ending)
+            }
           )
         } else if (hud.isPaused && !hud.showSettings) {
           PauseMenuModal(
-            hasCheckpoint = checkpoint.hasSave,
+            hasCheckpoint = effectiveCheckpoint.hasSave,
             onResume = { controller.setPaused(false) },
             onSaveCheckpoint = { controller.saveManualCheckpoint() },
-            onLoadCheckpoint = { viewModel.continueFromCheckpoint() },
+            onLoadCheckpoint = { viewModel.continueFromCheckpoint(cloudCheckpoint) },
             onOpenSettings = { controller.setShowSettings(true) },
             onMainMenu = { controller.returnToMainMenu() }
           )
@@ -204,8 +341,8 @@ fun TheLastSignalApp(viewModel: GameViewModel) {
 
       GameScreen.GAME_OVER -> {
         GameOverScreen(
-          checkpoint = checkpoint,
-          onReloadCheckpoint = { viewModel.continueFromCheckpoint() },
+          checkpoint = effectiveCheckpoint,
+          onReloadCheckpoint = { viewModel.continueFromCheckpoint(cloudCheckpoint) },
           onMainMenu = { controller.returnToMainMenu() }
         )
       }

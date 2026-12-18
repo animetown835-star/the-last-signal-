@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidDifficulty(diff) {
+      return diff is string && diff in ['STORY', 'STANDARD', 'NIGHTMARE'];
+    }
+
+    function isValidEnding(ending) {
+      return ending is string && ending in ['SILENCE_SIGNAL', 'BROADCAST_TRUTH'];
+    }
+
+    function isValidCloudCheckpoint(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.zoneName is string &&
+             data.zoneName.size() >= 1 &&
+             data.zoneName.size() <= 80 &&
+             data.playerX is number &&
+             data.playerX >= -500 &&
+             data.playerX <= 500 &&
+             data.playerY is number &&
+             data.playerY >= -100 &&
+             data.playerY <= 100 &&
+             data.playerZ is number &&
+             data.playerZ >= -500 &&
+             data.playerZ <= 500 &&
+             data.yaw is number &&
+             data.yaw >= -1000 &&
+             data.yaw <= 1000 &&
+             data.battery is number &&
+             data.battery >= 0 &&
+             data.battery <= 100 &&
+             data.flashlightActive is bool &&
+             data.collectedIdsCsv is string &&
+             data.collectedIdsCsv.size() <= 500 &&
+             data.unlockedDoorIdsCsv is string &&
+             data.unlockedDoorIdsCsv.size() <= 500 &&
+             data.missionIndex is int &&
+             data.missionIndex >= 0 &&
+             data.missionIndex <= 10 &&
+             data.elapsedSeconds is int &&
+             data.elapsedSeconds >= 0 &&
+             data.elapsedSeconds <= 864000 &&
+             isValidDifficulty(data.difficulty) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidExpeditionRecord(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidEnding(data.endingType) &&
+             isValidDifficulty(data.difficulty) &&
+             data.cluesFound is int &&
+             data.cluesFound >= 0 &&
+             data.cluesFound <= 4 &&
+             data.elapsedSeconds is int &&
+             data.elapsedSeconds >= 0 &&
+             data.elapsedSeconds <= 864000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/checkpoints/{checkpointId} {
+      allow get: if isOwner(userId) && isValidId(checkpointId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(checkpointId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'zoneName',
+                         'playerX',
+                         'playerY',
+                         'playerZ',
+                         'yaw',
+                         'battery',
+                         'flashlightActive',
+                         'collectedIdsCsv',
+                         'unlockedDoorIdsCsv',
+                         'missionIndex',
+                         'elapsedSeconds',
+                         'difficulty',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'zoneName',
+                         'playerX',
+                         'playerY',
+                         'playerZ',
+                         'yaw',
+                         'battery',
+                         'flashlightActive',
+                         'collectedIdsCsv',
+                         'unlockedDoorIdsCsv',
+                         'missionIndex',
+                         'elapsedSeconds',
+                         'difficulty',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidCloudCheckpoint(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(checkpointId) &&
+                       isValidCloudCheckpoint(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'zoneName',
+                         'playerX',
+                         'playerY',
+                         'playerZ',
+                         'yaw',
+                         'battery',
+                         'flashlightActive',
+                         'collectedIdsCsv',
+                         'unlockedDoorIdsCsv',
+                         'missionIndex',
+                         'elapsedSeconds',
+                         'difficulty',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(checkpointId);
+    }
+
+    match /users/{userId}/expeditions/{expeditionId} {
+      allow get: if isOwner(userId) && isValidId(expeditionId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(expeditionId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'endingType',
+                         'difficulty',
+                         'cluesFound',
+                         'elapsedSeconds',
+                         'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'endingType',
+                         'difficulty',
+                         'cluesFound',
+                         'elapsedSeconds',
+                         'createdAt'
+                       ]) &&
+                       isValidExpeditionRecord(incoming());
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(expeditionId);
+    }
+  }
+}
